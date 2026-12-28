@@ -11,8 +11,8 @@
 #   SPULLVMRecompiler's deduced return types), and upstream builds macOS with
 #   Homebrew's LLVM clang for the same reason;
 # - MoltenVK is its release, for the Vulkan headers and the library the core
-#   links; the core finds it at run time as @rpath/libMoltenVK.dylib, the one
-#   RetroArch carries in its Frameworks;
+#   links; the core finds it at run time as @rpath/MoltenVK.framework/MoltenVK,
+#   the one RetroArch carries in its Frameworks (it has no libMoltenVK.dylib);
 # - ffmpeg is the prebuilt ffmpeg-macos the build fetches by itself, curl and
 #   wolfSSL come from their submodules, zlib is the SDK's, and OpenCV is left
 #   out, as it is optional.
@@ -181,14 +181,19 @@ CORE=rpcs3_libretro.dylib
 cp "$(find build -name $CORE | head -1)" $CORE
 strip -x $CORE
 LINKED_MVK=$(otool -L $CORE | awk '/libMoltenVK/ {print $1}')
-[ -z "$LINKED_MVK" ] || [ "$LINKED_MVK" = @rpath/libMoltenVK.dylib ] ||
-    install_name_tool -change "$LINKED_MVK" @rpath/libMoltenVK.dylib $CORE
+[ -z "$LINKED_MVK" ] ||
+    install_name_tool -change "$LINKED_MVK" @rpath/MoltenVK.framework/MoltenVK $CORE
+# No run paths into the build machine (its MoltenVK folder): a load test there
+# would pass with a name RetroArch does not have
+for r in $(otool -l $CORE | awk '$1 == "cmd" && $2 == "LC_RPATH" {getline; getline; print $2}'); do
+    case "$r" in @*) ;; *) install_name_tool -delete_rpath "$r" $CORE ;; esac
+done
 codesign -f -s - $CORE
 lipo -info $CORE
 # What the core needs at load time: the system's libraries and MoltenVK,
 # nothing else.
 otool -L $CORE
-if otool -L $CORE | tail -n +2 | grep -v -e '^[[:space:]]*/usr/lib/' -e '^[[:space:]]*/System/' -e '@rpath/libMoltenVK.dylib' -e "@rpath/$CORE"; then
+if otool -L $CORE | tail -n +2 | grep -v -e '^[[:space:]]*/usr/lib/' -e '^[[:space:]]*/System/' -e '@rpath/MoltenVK.framework/MoltenVK' -e "@rpath/$CORE"; then
     echo "linked to something RetroArch does not have"
     exit 1
 fi

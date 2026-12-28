@@ -405,7 +405,10 @@ jobs:
           # RetroArch carries in its Frameworks, and zstd (LLVM's) goes next to
           # the core
           MVK=$(otool -L $CORE | awk '/libMoltenVK/ {print $1}')
-          [ -n "$MVK" ] && install_name_tool -change "$MVK" @rpath/libMoltenVK.dylib $CORE
+          [ -n "$MVK" ] && install_name_tool -change "$MVK" @rpath/MoltenVK.framework/MoltenVK $CORE
+          for r in $(otool -l $CORE | awk '$1 == "cmd" && $2 == "LC_RPATH" {getline; getline; print $2}'); do
+            case "$r" in @*) ;; *) install_name_tool -delete_rpath "$r" $CORE ;; esac
+          done
           ZSTD=$(otool -L $CORE | awk '/libzstd/ {print $1}')
           if [ -n "$ZSTD" ]; then
             # One per architecture, named after it, so the two never meet
